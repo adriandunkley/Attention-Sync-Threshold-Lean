@@ -1,0 +1,658 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{microtype}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage[section]{placeins}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\lean}[1]{\texttt{\small #1}}
+\newcommand{\leanline}[1]{\par\smallskip\noindent{\raggedright\small\textit{Lean:} #1\par}\smallskip}
+
+\definecolor{leanbg}{rgb}{0.965,0.965,0.965}
+\lstdefinelanguage{lean}{
+  morekeywords={theorem,lemma,def,structure,where,by,fun,noncomputable,abbrev,namespace,end,open,import},
+  morecomment=[l]{--},
+  sensitive=true
+}
+\lstset{
+  language=lean,
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\bfseries,
+  commentstyle=\itshape\color{black!60},
+  backgroundcolor=\color{leanbg},
+  frame=none,
+  columns=fullflexible,
+  keepspaces=true,
+  breaklines=true,
+  xleftmargin=0.6em,
+  xrightmargin=0.6em,
+  aboveskip=0.8em,
+  belowskip=0.8em,
+  extendedchars=true,
+  literate=
+    {θ}{{$\theta$}}1 {ω}{{$\omega$}}1 {Ω}{{$\Omega$}}1 {Δ}{{$\Delta$}}1 {π}{{$\pi$}}1
+    {β}{{$\beta$}}1 {ε}{{$\varepsilon$}}1 {ι}{{$\iota$}}1 {ψ}{{$\psi$}}1 {ℝ}{{$\mathbb{R}$}}1 {ℕ}{{$\mathbb{N}$}}1 {→}{{$\to$}}2 {∀}{{$\forall$}}1 {∃}{{$\exists$}}1
+    {∑}{{$\sum$}}1 {≤}{{$\le$}}1 {∧}{{$\wedge$}}1 {∈}{{$\in$}}1 {√}{{$\surd$}}1
+    {↔}{{$\leftrightarrow$}}2 {∨}{{$\vee$}}1 {<}{{$<$}}1 {≠}{{$\ne$}}1 {²}{{$^2$}}1 {₀}{{$_0$}}1
+}
+
+\title{Three-point certificates for self-attention dynamics on the circle:\\
+a Lean~4 formalization and computational study}
+
+\author{Adrian Dunkley\thanks{Climate Studies Group Mona, Department of Physics,
+The University of the West Indies, Mona, Jamaica.
+Email: \texttt{adrian.dunkley@mymona.uwi.edu}.
+ORCID: \href{https://orcid.org/0009-0007-6108-8068}{0009-0007-6108-8068}.}}
+
+\date{6 December 2026}
+
+\input{numbers}
+\newcommand{\T}{T_1}
+\DeclareMathOperator{\cotan}{cot}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Tokens on the circle that attract one another through $f_\beta(\theta)=\sin\theta\,e^{\beta\cos\theta}$
+form the simplest model of self-attention dynamics, and for $\beta=0$ it is the Kuramoto model
+with identical oscillators. Polyanskiy, Rigollet and Yao proved that almost every initial
+condition synchronizes when $\beta\ge -0.16$ and that synchronization can fail when
+$\beta<-2/3$; the interval in between was left undecided. We develop a conditional certificate criterion and obtain computational evidence covering
+$\beta\in(-2/3,\BetaTop]$. Subject to certification of the numerical enclosures, the criterion
+and the earlier result imply almost-everywhere synchronization for every $\beta>-2/3$. The argument has three parts. An elementary inequality in the half-angle
+tangents settles all states with at most three clusters, with arbitrary masses, and is sharp
+at $-2/3$. For general states, stationarity allows a three-body term with a free odd kernel $K$
+to be added to the first-harmonic stability test; if the resulting function of three points
+is nowhere positive, instability follows for all numbers of tokens at once. Both parts are
+formalized in Lean~4 with Mathlib (\LeanTheorems\ theorems, no added axioms). The three-point
+inequality itself is verified by interval arithmetic for \NCerts\ explicit kernels with at
+most three harmonics; at the threshold the kernel is
+$K_0=-\tfrac{13}{9}(\sin\theta+\sin2\theta)+\tfrac{17}{18}\sin3\theta$. That last step is computational, not formalized. A separate implementation reproduces the
+enclosures under floating-point assumptions; the global conclusion remains conditional on
+a rigorous verification of those assumptions and domain coverage.
+\end{abstract}
+
+\section{Introduction}
+
+Put $n$ points on a circle and let each move towards the others with a strength that depends
+on the angle between them. In the model of Geshkovski, Letrouit, Polyanskiy and
+Rigollet~\cite{GLPR1,GLPR2} for the attention layers of a transformer, restricted to the
+circle and without the normalizing factor, the rule is
+\begin{equation}\label{eq:model}
+\dot x_i=-\frac1n\sum_{j=1}^{n} f_\beta(x_i-x_j),\qquad f_\beta(\theta)=\sin\theta\,e^{\beta\cos\theta}.
+\end{equation}
+The points are tokens and $\beta$ is an inverse temperature. At $\beta=0$ this is Kuramoto's
+model~\cite{Kur} with identical oscillators, for which it has long been known that almost
+every initial condition ends with all points together~\cite{Tay}. The question for
+general $\beta$ is whether the same holds: does the system \emph{synchronize} from almost
+every start?
+
+Criscitiello, Rebjock, McRae and Boumal~\cite{CRMB} proved it for $0\le\beta\le1$. Polyanskiy,
+Rigollet and Yao~\cite{PRY} then gave a criterion in terms of the third derivative of the
+interaction function which yields synchronization for all $\beta\ge-0.16$, and they showed
+that it fails for $\beta<-2/3$, where three equal clusters at the corners of an equilateral
+triangle form a stable state. Their criterion holds numerically down to about $-0.25$. What
+happens for $-2/3\le\beta<-0.16$ was left undecided; Rigollet's survey~\cite{Rig} records the
+state of the question. Negative $\beta$ is not the regime of trained transformers, where
+attention sharpens with $\beta>0$. It is the regime in which the attraction weakens and then
+reverses in its second derivative at large angles, and it is where the phase diagram of the
+model has its boundary.
+
+This paper proves the three-cluster boundary at $-2/3$ and develops a computational approach
+to the corresponding all-population question.
+
+\begin{itemize}
+\item For $\beta>-2/3$ no state with three clusters is stable, whatever the masses of the
+clusters (Theorem~\ref{thm:three}). The proof is a short inequality between symmetric
+functions of the half-angle tangents, and the equilateral triangle shows it cannot be
+improved.
+\item For states with any number of clusters we use a multiplier argument. At a stationary
+state every force vanishes, so any weighted sum of the forces can be added to a stability
+test without changing its value. Choosing the weights as a kernel average over the other
+tokens turns the test into a sum over triples of tokens, and a pointwise inequality on
+triples then gives instability for every $n$ and every set of masses
+(Theorem~\ref{thm:cert}). We call a kernel that achieves this a \emph{three-point certificate}.
+\item The numerical certificate search covers $\beta\in(-2/3,\BetaTop]$
+(Claim~\ref{thm:exist}, conditional on the enclosure checks). There are
+\NCerts\ of them in Table~\ref{tab:certs}, each with two or three sine harmonics. The
+inequality is checked by interval arithmetic.
+\end{itemize}
+
+The first two items are formalized in Lean~4~\cite{Lean} with Mathlib~\cite{Mathlib}: the original development reports successful kernel checks of the formal statements. A fresh kernel replay is outstanding. The third uses interval methods~\cite{Tucker} implemented in double precision with outward
+padding. The elementary-function error bounds and coverage of exact domain boundaries have
+not been independently certified, so it is not an unconditional validated-numerics proof. Section~\ref{sec:protocol} describes how it was
+protected against error: claims registered and hashed before the confirmatory runs,
+certificates frozen before an independent recount, and controls that are each seen to fail on
+a broken twin. The conclusion for the dynamics also uses the standard fact that a gradient
+flow of an analytic function avoids its strict saddles from almost every start; that step is
+cited, not formalized.
+
+The multiplier construction is the part we expect to be reusable. It replaces a search over
+stationary states, which are unknown and many, by an inequality on a fixed compact set, which
+a computer can check. It is the first level of a hierarchy, with four-point kernels next, in
+the same spirit as moment relaxations in polynomial optimization~\cite{Las}. Proposition~\ref{prop:sharp} gives an upper bound on the possible uniform margin, attained
+by the equal triangle in the corresponding stationary-state expression. It does not establish
+that a kernel attains this margin over every triple.
+
+\section{Statements}\label{sec:statements}
+
+It is convenient to allow masses. Let $n$ clusters sit at angles $x_1,\dots,x_n$ with masses
+$w_i>0$ and move by
+\begin{equation}\label{eq:clusters}
+\dot x_i=-E_i,\qquad E_i=\sum_{j} w_j f_\beta(x_i-x_j).
+\end{equation}
+Tokens are the case $w_i=1/n$; tokens that coincide stay together and act as one cluster. A
+state is \emph{stationary} if every force $E_i$ vanishes, and \emph{synchronized} if all
+$x_i$ agree modulo $2\pi$. Linearizing~\eqref{eq:clusters} at a stationary state gives
+$\tfrac{d}{dt}\sum_i w_i v_i^2=-Q(v)$ with
+\[
+Q(v)=\sum_{i,j} w_iw_j\,f_\beta'(x_i-x_j)\,(v_i-v_j)^2,\qquad
+f_\beta'(\theta)=e^{\beta\cos\theta}\bigl(\cos\theta-\beta\sin^2\theta\bigr),
+\]
+so the state is linearly unstable as soon as $Q(v)<0$ for some $v$. The \emph{stiffness} of
+cluster $i$ is $s_i=\sum_{j\ne i}w_jf_\beta'(x_i-x_j)$; moving that cluster alone gives
+$Q=2w_is_i$.
+
+\begin{theorem}[three clusters]\label{thm:three}
+Let $\beta>-2/3$. In every stationary state of three clusters at distinct points of the
+circle, with any positive masses, some cluster has negative stiffness. The bound is sharp:
+three equal masses at the corners of an equilateral triangle are stationary for every $\beta$,
+and there $Q(v)\ge0$ for all $v$ exactly when $\beta\le-2/3$.
+\end{theorem}
+
+\begin{proposition}[two clusters]\label{prop:two}
+A stationary state of two clusters at distinct points is antipodal, and both clusters have
+negative stiffness, for every $\beta$.
+\end{proposition}
+
+For the general case write $g_\beta(\theta)=f_\beta'(\theta)(1-\cos\theta)$ and
+\[
+\T=\sum_{i,j}w_iw_j\,g_\beta(x_i-x_j),\qquad M=\sum_i w_i,\qquad R=\Bigl|\sum_i w_ie^{\mathrm{i}x_i}\Bigr|.
+\]
+Since $(\sin p-\sin q)^2+(\cos p-\cos q)^2=2(1-\cos(p-q))$, the two first-harmonic
+perturbations satisfy $Q(\sin x)+Q(\cos x)=2\T$. A negative $\T$ therefore gives an unstable
+direction. For a function $K\colon\R\to\R$ and three points $p_1,p_2,p_3$ define the
+\emph{three-point kernel}
+\begin{equation}\label{eq:kernel}
+P_K(p_1,p_2,p_3)=\sum_{\sigma}\Bigl[g_\beta(p_{\sigma1}-p_{\sigma2})+K(p_{\sigma1}-p_{\sigma3})\,f_\beta(p_{\sigma1}-p_{\sigma2})\Bigr],
+\end{equation}
+the sum running over the six orderings $\sigma$ of the triple, and let
+$\delta(p_1,p_2,p_3)=\sum_{a<b}\bigl(1-\cos(p_a-p_b)\bigr)$.
+
+\begin{theorem}[certificate principle]\label{thm:cert}
+At every stationary state of~\eqref{eq:clusters}, for every function $K$,
+\begin{equation}\label{eq:identity}
+6\,M\,\T=\sum_{i,j,k}w_iw_jw_k\,P_K(x_i,x_j,x_k).
+\end{equation}
+Consequently:
+\begin{enumerate}
+\item[(a)] if $P_K\le-\varepsilon\,\delta$ on $\R^3$ for some $\varepsilon$, then
+$\T\le-\tfrac{\varepsilon}{2}\,(M^2-R^2)$;
+\item[(b)] if $P_K\le0$ on $\R^3$, with equality only when the three points coincide on the
+circle, then $\T<0$ at every stationary state that is not synchronized.
+\end{enumerate}
+In case (b), and in case (a) with $\varepsilon>0$, every stationary state that is not
+synchronized has $Q(\sin x)<0$ or $Q(\cos x)<0$.
+\end{theorem}
+
+The theorem holds for every $n$ and all positive masses, and $K$ does not depend on either.
+
+\begin{proposition}[computational certificate claim, conditional]\label{thm:exist}
+For every $\beta\in(-2/3,\BetaTop]$ let $K$ be the odd trigonometric polynomial
+$k_1\sin\theta+k_2\sin2\theta+k_3\sin3\theta$ of Table~\ref{tab:certs} whose range contains
+$\beta$. Then $P_K\le0$ on $\R^3$, with equality only when the three points coincide on the
+circle. For $\beta\in(-2/3,\EndHi]$ the kernel is
+\begin{equation}\label{eq:Kzero}
+K_0(\theta)=-\tfrac{13}{9}\bigl(\sin\theta+\sin2\theta\bigr)+\tfrac{17}{18}\sin3\theta .
+\end{equation}
+\end{proposition}
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{lrrrrrrr}
+\toprule
+range of $\beta$ & $k_1$ & $k_2$ & $k_3$ & $\varepsilon$, left & $\varepsilon$, right & boxes & boxes, recount\\
+\midrule
+\input{cert_table}
+\end{tabular}
+\caption{The certificates. Each row is one kernel and the range of $\beta$ on which it is
+verified. The margin $\varepsilon=-\max P_K/\delta$ is measured on a fine grid at the two
+ends of the range (for the first row, at $\beta=-2/3+10^{-4}$) and is reported for
+orientation; the proof needs only its sign. The last two columns count the boxes used by the
+two interval verifiers.}
+\label{tab:certs}
+\end{table}
+
+\begin{corollary}[synchronization]\label{cor:sync}
+Assume the enclosures and exact-domain coverage in Claim~\ref{thm:exist} are valid.
+Let $\beta>-2/3$ and $n\ge2$. For~\eqref{eq:model}, the set of initial conditions that do not
+converge to a synchronized state has measure zero. For $-2/3<\beta\le\BetaTop$ this follows from
+Theorem~\ref{thm:cert} and Claim~\ref{thm:exist}; for $\beta>\BetaTop$ it is the theorem of~\cite{PRY}.
+Since synchronization fails for $\beta<-2/3$ when $n$ is a multiple of three~\cite{PRY}, the
+threshold for those $n$ is exactly $-2/3$.
+\end{corollary}
+
+For $n$ not divisible by three, this equal-mass triangle does not occur. The result does
+not establish the exact threshold for such populations.
+
+\begin{proposition}[the certificates are sharp]\label{prop:sharp}
+If $P_K\le-\varepsilon\,\delta$ on $\R^3$ then
+$\varepsilon\le-2f_\beta'(2\pi/3)=\tfrac32e^{-\beta/2}\bigl(\beta+\tfrac23\bigr)$. For the equal
+three-cluster state $\T/(M^2-R^2)=f_\beta'(2\pi/3)$, so a certificate with the extremal
+$\varepsilon$ gives the exact value.
+\end{proposition}
+
+\section{Proofs}\label{sec:proofs}
+
+\subsection{Three clusters}
+
+Order the clusters around the circle and let $a,b,c>0$ be the gaps between consecutive ones,
+$a+b+c=2\pi$, with $a$ between clusters $1$ and $2$, $b$ between $2$ and $3$. The three
+force equations read
+\begin{equation}\label{eq:balance}
+w_1f(a)=w_3f(b),\qquad w_2f(b)=w_1f(c),\qquad w_3f(c)=w_2f(a),
+\end{equation}
+where $f=f_\beta$. A gap of at least a half-turn has $f\le0$; by~\eqref{eq:balance} so has
+the next gap, which must then also be at least a half-turn, and the two together would
+exceed $2\pi$. So every gap lies in $(0,\pi)$, where $f>0$ and
+\[
+\rho(\theta):=\frac{f'(\theta)}{f(\theta)}=\cotan\theta-\beta\sin\theta
+\]
+is defined. Using~\eqref{eq:balance}, the stiffnesses are
+$s_1=w_2f(a)\,(\rho(a)+\rho(c))$, $s_2=w_1f(a)\,(\rho(a)+\rho(b))$ and
+$s_3=w_2f(b)\,(\rho(b)+\rho(c))$, each a positive multiple of a sum of two values of $\rho$.
+If all three were nonnegative, so would be $\rho(a)+\rho(b)+\rho(c)$. The theorem thus
+reduces to
+\begin{equation}\label{eq:rho}
+\rho(a)+\rho(b)+\rho(c)<0\qquad\text{for }a,b,c\in(0,\pi),\ a+b+c=2\pi,\ \beta>-\tfrac23 .
+\end{equation}
+Put $t_1=\tan(a/2)$, $t_2=\tan(b/2)$, $t_3=\tan(c/2)$. These are positive, and since the
+half-gaps add to $\pi$ they satisfy $t_1+t_2+t_3=t_1t_2t_3=:P$. With
+$e=t_1t_2+t_2t_3+t_3t_1$ one finds
+\[
+\sum\cotan=\frac{e-P^2}{2P},\qquad\sum\sin=\frac{4P}{e-1},
+\]
+the second because $\prod(1+t_i^2)=(e-1)^2$ under the constraint. Two classical inequalities,
+$(t_1+t_2+t_3)^2\ge3e$ and $e^2\ge3\,t_1t_2t_3(t_1+t_2+t_3)$, give $P^2\ge3e$ and
+$e^2\ge3P^2$, hence $e\ge9$. The sum of cotangents is therefore negative, which
+settles~\eqref{eq:rho} for $\beta\ge0$. For $-2/3<\beta<0$ it remains to see that
+$\tfrac23\cdot\tfrac{4P}{e-1}\le\tfrac{P^2-e}{2P}$, that is
+$3(P^2-e)(e-1)-16P^2\ge0$, and this follows from
+\[
+3(P^2-e)(e-1)-16P^2=(P^2-3e)(3e-19)+6e(e-9).
+\]
+Equality needs $e=9$ and $P^2=27$, the equilateral triangle. At that triangle with equal
+masses $m$ a direct computation gives
+$Q(v)=-2m^2e^{-\beta/2}\bigl(\tfrac12+\tfrac34\beta\bigr)\sum_{i<j}(v_i-v_j)^2$, which is
+nonnegative exactly for $\beta\le-2/3$. Proposition~\ref{prop:two} is simpler: one force
+equation gives $\sin(x_2-x_1)=0$, so the clusters are antipodal, and $f'(\pi)=-e^{-\beta}<0$.
+\qed
+
+\subsection{The three-point identity}
+
+Let $\varphi_i=\sum_kw_kK(x_i-x_k)$. At a stationary state $\sum_iw_i\varphi_iE_i=0$, which
+written out is
+\[
+\sum_{i,j,k}w_iw_jw_k\,K(x_i-x_k)\,f(x_i-x_j)=0 .
+\]
+Also $M\,\T=\sum_{i,j,k}w_iw_jw_k\,g(x_i-x_j)$. Adding the two and symmetrizing the summand
+over the six orderings of $(i,j,k)$, which does not change the sum,
+gives~\eqref{eq:identity}. For (a) one uses
+\[
+\sum_{i,j,k}w_iw_jw_k\,\delta(x_i,x_j,x_k)=3M\,(M^2-R^2).
+\]
+For (b), every term on the right of~\eqref{eq:identity} is nonpositive, and if $x_i$ and
+$x_j$ are different points of the circle the term with indices $(i,j,j)$ is negative. \qed
+
+\subsection{Reduction to the gap simplex}
+
+Let $K$ be an odd trigonometric polynomial. The kernel~\eqref{eq:kernel} is unchanged by
+translating the three points together, by permuting them, by adding $2\pi$ to any one of
+them, and by reflecting all three. One may therefore take $p_1=0\le p_2\le p_3<2\pi$ and
+describe the triple by its gaps $a=p_2$, $b=p_3-p_2$, $c=2\pi-p_3$. Expanding,
+\begin{equation}\label{eq:gap}
+P_K=S(a,b,c):=\sum_{\mathrm{cyc}}\Bigl[2g(a)-K(a)\bigl(f(b)+f(c)\bigr)\Bigr],
+\end{equation}
+a symmetric function on the simplex $a,b,c\ge0$, $a+b+c=2\pi$. It suffices to work on the
+part $F=\{a\le b\le c\}$, in the coordinates $(a,b)$. Three points of $F$ matter: the vertex
+$V=(0,0,2\pi)$, where the three points coincide; the edge point $E=(0,\tfrac{2\pi}3,\tfrac{4\pi}3)$,
+two points together and the third a third of a turn away; and the centre
+$T=(\tfrac{2\pi}3,\tfrac{2\pi}3,\tfrac{2\pi}3)$. Two facts hold for every odd $K$ and every $\beta$:
+\begin{align}
+&S(V)=0,\quad\nabla S(V)=0,\quad\nabla^2S(V)=e^{\beta}\bigl(1+K'(0)\bigr)\begin{pmatrix}4&2\\2&4\end{pmatrix};\label{eq:vertex}\\
+&S(a,b)=S(-a,a+b),\quad\text{hence }\ \partial_aS(0,b)=\tfrac12\,\partial_bS(0,b).\label{eq:reflect}
+\end{align}
+The first says that near coincidence the kernel is negative exactly when $K'(0)<-1$. The
+second is the reflection of the triple in its double point; it makes the edge $a=0$ a
+mirror, so a stationary point of $S$ along the edge is a stationary point of $S$.
+
+\subsection{Verifying a certificate away from the threshold}
+
+Fix a row of Table~\ref{tab:certs} other than the first, with range $[\beta_0,\beta_1]$. Two checks, both using floating-point interval computations with $\beta$ itself an
+interval, support Claim~\ref{thm:exist} on that range.
+
+\emph{Near $V$.} The Hessian of $S$ in $(a,b)$ is negative definite on a square $[0,r]^2$.
+With~\eqref{eq:vertex} and Taylor's formula along the segment from $V$, this gives $S<0$ on
+the square except at $V$.
+
+\emph{Elsewhere.} $F$ minus the square is covered by boxes. On a box with centre $m$ and
+half-widths $\varrho$ the mean-value form
+$S\le S(m)+\sum_\ell\sup|\partial_\ell S|\,\varrho_\ell$ is evaluated with enclosures of the
+partial derivatives; a box on which the bound is not negative is bisected.
+
+\subsection{The threshold}
+
+As $\beta\downarrow-2/3$ the margin must vanish, because the equal triangle becomes
+neutrally stable. The reason is visible in an identity valid for every $K$ and $\beta$:
+applying~\eqref{eq:identity} to the equal triangle gives
+\begin{equation}\label{eq:TE}
+S(T)+3S(E)=27f_\beta'(2\pi/3)=-\tfrac{81}{4}\,e^{-\beta/2}\bigl(\beta+\tfrac23\bigr).
+\end{equation}
+At $\beta=-2/3$ the right side is zero, so a kernel with $S\le0$ has $S(T)=S(E)=0$ there. With
+$\delta(T)=\tfrac92$ and $\delta(E)=3$, \eqref{eq:TE} also gives
+Proposition~\ref{prop:sharp}. From~\eqref{eq:gap}, $S(E)=4g(\tfrac{2\pi}3)+2K(\tfrac{2\pi}3)f(\tfrac{2\pi}3)$ and
+$g_{-2/3}(\tfrac{2\pi}3)=0$, so the two zeros are equivalent to $K(\tfrac{2\pi}3)=0$. The gradient of
+$S$ vanishes at $T$ by symmetry, and at $E$, by~\eqref{eq:reflect}, exactly when the
+derivative along the edge does, which is the condition $K'(\tfrac{2\pi}3)=5$. For a sine
+polynomial both conditions are linear with rational coefficients, since $\sin(2\pi m/3)$ is
+$0$ or $\pm\tfrac{\sqrt3}2$ and $\cos(2\pi m/3)$ is $1$ or $-\tfrac12$:
+\[
+\sum_{m\equiv1}k_m=\sum_{m\equiv2}k_m,\qquad\sum_{m\equiv0}m\,k_m-\tfrac12\sum_{m\not\equiv0}m\,k_m=5,
+\]
+the congruences being modulo three.
+The kernel $K_0$ of~\eqref{eq:Kzero} satisfies both exactly, and $K_0'(0)=-\tfrac32$.
+
+So at $\beta=-2/3$ the function $S$ for $K_0$ vanishes with zero gradient at $V$, $E$ and $T$.
+Its Hessians there have eigenvalues $(\HessVa,\HessVb)$, $(\HessEa,\HessEb)$ and
+$(\HessTa,\HessTb)$. The verification for $\beta\in(-2/3,\EndHi]$ then runs as follows.
+\begin{enumerate}
+\item[(i)] At $\beta=-2/3$ the Hessian of $S$ is negative definite on a box around $T$ and on a
+box $[0,\varrho]\times[\tfrac{2\pi}3-\varrho,\tfrac{2\pi}3+\varrho]$ at $E$. Both boxes are convex and
+$S$ and its gradient vanish at $T$ and $E$, so $S\le0$ on them.
+\item[(ii)] On the same boxes $\partial S/\partial\beta<0$ for all $\beta\in[-2/3,\EndHi]$. At the
+two points themselves $\partial_\beta S(T)=-\tfrac{27}{4}e^{1/3}$ and
+$\partial_\beta S(E)=-\tfrac92e^{1/3}$, that is \dSdbT\ and \dSdbE. Hence
+$S(\,\cdot\,;\beta)<S(\,\cdot\,;-\tfrac23)\le0$ on the boxes for every $\beta$ in the range.
+\item[(iii)] Near $V$ and on the rest of $F$ the two checks of the previous subsection apply,
+with $\beta$ ranging over $[-2/3,\EndHi]$.
+\end{enumerate}
+One kernel thus serves on the whole of $(-2/3,\EndHi]$, with no accumulation of ever narrower
+ranges at the threshold. Figure~\ref{fig:kernel} shows $S$ at $\beta=-2/3$.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.66\textwidth]{figures/fig_kernel.pdf}
+\caption{The three-point kernel of $K_0$ at the threshold, on the fundamental domain
+$a\le b\le c$ of the gap simplex. It is negative except at the three marked points, where it
+vanishes to second order.}
+\label{fig:kernel}
+\end{figure}
+
+\subsection{From instability to synchronization}
+
+The flow~\eqref{eq:model} is the gradient flow, on the torus, of the real-analytic energy
+$\Phi=\tfrac1{2n}\sum_{i,j}F_\beta(x_i-x_j)$ with $F_\beta'=f_\beta$. Every trajectory
+converges to a stationary state by the {\L}ojasiewicz inequality~\cite{Loj}. The Hessian of
+$\Phi$ is a positive multiple of $Q$, so a stationary state with $Q(v)<0$ for some $v$ is a strict
+saddle, and the set of initial conditions converging to strict saddles has measure zero by
+the centre-stable manifold theorem~\cite{Shub}; this is the argument used in~\cite{GLPR2,PRY}.
+By Theorem~\ref{thm:cert}, if Claim~\ref{thm:exist} holds, only synchronized states remain. \qed
+
+\section{The formalization}\label{sec:lean}
+
+The Lean development has \LeanTheorems\ theorems and \LeanDefs\ definitions in \LeanLines\
+lines, in four files. \lean{Basic} sets up forces, stationarity, stiffness and the form $Q$,
+and proves that a cluster with negative stiffness is repelled from its own position.
+\lean{Algebra} contains the inequality~\eqref{eq:rho} in the tangent variables. \lean{Three}
+proves Theorem~\ref{thm:three} and Proposition~\ref{prop:two}. \lean{Certificate} proves
+Theorem~\ref{thm:cert} and the gap formula. Of the theorems, \LeanStd\ depend on Lean's three
+standard axioms and \LeanPropext\ on propositional extensionality alone; no axiom is added
+and no proof is left open. The statements of the three main results are these.
+
+\begin{lstlisting}
+theorem three_cluster {β : ℝ} {w x : Fin 3 → ℝ} (hw : ∀ i, 0 < w i) (h01 : x 0 < x 1)
+    (h12 : x 1 < x 2) (h20 : x 2 < x 0 + 2 * π) (hs : IsStationary β w x)
+    (hβ : -2 / 3 < β) : ∃ i, stiffness β w x i < 0
+
+theorem sum_kernel {β : ℝ} {w x : Fin n → ℝ} (K : ℝ → ℝ) (hs : IsStationary β w x) :
+    ∑ i, ∑ j, ∑ k, w i * w j * w k * kernel K β (x i) (x j) (x k)
+      = 6 * (mass w * harmonic β w x)
+
+theorem unstable_of_strict_certificate {β : ℝ} {w x : Fin n → ℝ} {K : ℝ → ℝ}
+    (hw : ∀ i, 0 < w i) (hs : IsStationary β w x) (hK : ∀ p q r, kernel K β p q r ≤ 0)
+    (hK0 : ∀ p q r, kernel K β p q r = 0 → cos (p - q) = 1) {i j : Fin n}
+    (hij : cos (x i - x j) < 1) :
+    form β w x (fun i => sin (x i)) < 0 ∨ form β w x (fun i => cos (x i)) < 0
+\end{lstlisting}
+
+\begin{sloppypar}
+Here \lean{harmonic} is $\T$ and \lean{form} is $Q$. The other named results are
+\lean{rho\_sum\_neg} and \lean{rhoAngle\_sum\_neg} for~\eqref{eq:rho}, \lean{two\_cluster},
+\lean{triangle\_stationary} and \lean{triangle\_stable\_iff} for the sharpness statement,
+\lean{harmonic\_bound} for part (a) of Theorem~\ref{thm:cert}, \lean{form\_sin\_add\_form\_cos}
+for $Q(\sin x)+Q(\cos x)=2\T$, and \lean{kernel\_gap} for the gap formula in the coordinates
+$(a,b)$, with \lean{kernel\_translate}, \lean{kernel\_swap} and \lean{kernel\_rotate} for the
+symmetries.
+\end{sloppypar}
+
+Three things lie outside Lean. The interval verification of Claim~\ref{thm:exist} is the
+main one. The second is the bookkeeping that brings an arbitrary triple of real numbers to
+the gap simplex: the symmetries are proved, the choice of representatives modulo $2\pi$ is
+not. The third is the passage from instability to almost-sure synchronization in
+Section~\ref{sec:proofs}, which rests on cited theorems.
+
+\section{How the computation was checked}\label{sec:protocol}
+
+The validation protocol records the hypotheses, computational checks, controls and amendments
+that support the certificate claim.
+
+\emph{Register.} Before any confirmatory run the claims were written down with the test that
+would close each one, together with a list of controls, and the file was hashed. At that
+point the claim about certificates covered $[-0.66,-0.16]$ only. Three amendments were logged
+afterwards with timestamps. The first widened the claim to $(-2/3,\BetaTop]$ when the search
+found $K_0$ and the concavity argument at the threshold. The second replaced many narrow
+ranges with ten harmonics by the \NCerts\ kernels of Table~\ref{tab:certs}. The third records
+a failure: the test that the equal triangle is found and is stable below the threshold
+($\beta=-0.70$) passed for $n=3$ and failed for $n=6$ and $n=9$, because a random Newton
+search did not land on that state. The test now constructs the state directly; the claim is
+unchanged, and the flow from a start near the triangle stays on it.
+
+\emph{Locked loop.} The kernels were built by linear programming on a grid, with a
+vectorized interval verifier used freely as a development tool. The table was then frozen
+and hashed, and an independent recount was run on the frozen file once. It passed.
+
+\emph{Recount.} The recount imports nothing from the first program. It uses scalar intervals
+rounded outwards with \texttt{nextafter}, obtains all derivatives by forward-mode automatic
+differentiation over intervals where the first program uses hand-derived formulas, treats
+$\beta$ as a third variable of the mean-value form, and builds the kernel from the
+definition~\eqref{eq:kernel} instead of the gap formula~\eqref{eq:gap}. It checks the two
+linear conditions on $K_0$ in exact rational arithmetic and evaluates $S$ and its gradient at
+$T$ and $E$ to forty digits (all below $10^{\ZeroExp}$). It used \RecBoxes\ boxes against
+\DevBoxes\ in the first program and ran in \RecSeconds\ seconds. Its concavity boxes at the
+threshold have half-width \RecRhoT\ at $T$ and \RecRhoE\ at $E$, and \RecVertexR\ at $V$.
+
+\emph{Controls.} Each check was shown to fail when it should. The verifier rejects the
+second kernel of the table with $k_1$ halved, with all signs reversed, and with its range
+moved down by $0.05$; it rejects $K_0$ with $k_3$ changed by one unit, and $K_0$ on a range
+stretched to $-0.55$. Below the threshold, on $[-0.70,-0.69]$, the linear programme has
+margin \KTwoMargin\ and returns no kernel. Of \KThreePoints\ random points none fell outside
+its interval enclosure for $S$, its gradient, its Hessian and its $\beta$-derivative, while
+a twin of $S$ with one term dropped fell outside \KThreeTwin\ times. The paper itself is
+under the same rule: every decimal and every count in it is generated from a result file,
+and a script that enforces this fails on a copy with one planted number.
+
+The protocol does not establish a formal or unconditional interval proof. Both implementations
+assume that the elementary functions of the C library lie within the added padding.
+Independent review also identified exact-domain coverage and rounding in the subdivision,
+centre-radius estimates and threshold neighbourhoods as obligations. Replacing these operations
+with certified outward enclosures and checking the rational ranges and exact trigonometric
+boundaries are necessary before claiming an unconditional global theorem.
+
+\section{Numerical evidence}\label{sec:numerics}
+
+Independently of the certificates one can look for stationary states and test them.
+A batched Newton iteration from random starts, for $n=3,\dots,12$ and eight values of
+$\beta$, found \NumStates\ distinct states that are not synchronized (Table~\ref{tab:states},
+seed \NumSeed). The search is not exhaustive. Every state found has $\T<0$ and a Hessian
+with a negative eigenvalue, and every one obeys the bound of Theorem~\ref{thm:cert}(a) with
+the measured margin of the certificate in force (Figure~\ref{fig:states}). At $\beta=-0.66$
+the bound is attained: the least unstable state is the equal triangle, with
+$\T/n^2=\TightT$ against $-\varepsilon/2$ for $\varepsilon=\TightEps$, in agreement with
+Proposition~\ref{prop:sharp}. Near the threshold the measured margin of $K_0$ divided by
+$\beta+\tfrac23$ is \MarginSlope, and the extremal value $\tfrac32e^{1/3}$ is \SlopeExact\
+(Figure~\ref{fig:margin}).
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{rrrrrr}
+\toprule
+$\beta$ & states & $\max\T/n^2$ & $\max\lambda_{\min}/n$ & $\varepsilon$ & least slack\\
+\midrule
+\input{states_table}
+\end{tabular}
+\caption{Stationary states found for $n=3,\dots,12$. $\lambda_{\min}$ is the lowest eigenvalue
+of the Hessian of the energy, negative for an unstable state. The slack is
+$\bigl(-\tfrac{\varepsilon}2(M^2-R^2)-\T\bigr)/(M^2-R^2)$, nonnegative when the bound of
+Theorem~\ref{thm:cert}(a) holds.}
+\label{tab:states}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.6\textwidth]{figures/fig_states.pdf}
+\caption{The first-harmonic test at the stationary states of Table~\ref{tab:states}, with the
+bound given by the certificates. Points are jittered horizontally.}
+\label{fig:states}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.6\textwidth]{figures/fig_margin.pdf}
+\caption{The margin of the certificate in force as a function of $\beta$. Vertical lines mark
+the ranges of Table~\ref{tab:certs}. The margin vanishes linearly at the threshold, as
+Proposition~\ref{prop:sharp} requires.}
+\label{fig:margin}
+\end{figure}
+
+Simpler tests do not suffice, which is why the three-body term is needed. Moving one cluster
+at a time is enough for three clusters but not in general: at $n=9$, $\beta=-0.66$ there is a
+stationary state with tokens at \DAngles\ degrees, the last two positions occupied three times
+each, for which the sum $\sum_iw_is_i$ of all single-cluster tests is positive ($\DVal$),
+although the state is unstable with $\lambda_{\min}=\DLam$.
+
+The dynamics agree with the theorems. From \DynRuns\ random initial conditions each, for
+$n=12$ and $n=48$ at $\beta=-0.66$ and $\beta=-0.5$, every run synchronized. At $\beta=-0.70$ a
+start within a small perturbation of the equal triangle with $n=12$ stays there, and the
+triangle with $n=3$ has smallest transverse eigenvalue \TriLam.
+
+\section{Discussion}
+
+The three-cluster result resolves the stability question for that class of stationary states.
+The conditional three-point principle reduces the all-population question to inequalities on
+a fixed domain. The computational results support the proposed extension of~\cite{PRY};
+certified enclosures and exact-domain coverage remain necessary for an unconditional theorem.
+
+Several things are not done. The endpoint $\beta=-2/3$ itself is undecided: there the equal
+triangle is degenerate, the linear test is silent, and a higher-order analysis is needed.
+For $\beta>\BetaTop$ we rely on~\cite{PRY}; the margins in Table~\ref{tab:certs} shrink as $\beta$
+grows, and in our runs three sine terms were no longer enough a little beyond the top of the
+table, where more harmonics or a different test would be required. The interval
+verification could be carried into Lean with existing interval tactics, and until that is done Claim~\ref{thm:exist} remains a computational claim supported by two
+implementations, subject to the enclosure assumptions. We have not treated the normalized dynamics, in which each
+force is divided by the total attention weight; its stationary states are the same.
+
+The form of $K_0$ raises a question we cannot answer. A kernel with three harmonics and
+coefficients $-\tfrac{13}9$, $-\tfrac{13}9$, $\tfrac{17}{18}$ certifies the whole neighbourhood
+of the threshold, and two harmonics suffice from $\EndHi$ up to $\beta=3$. That is simple
+enough to suggest that the inequality $S\le0$ has a proof by hand, perhaps through a sum of
+squares in the half-angle tangents like the one that proves Theorem~\ref{thm:three}. We
+looked for one and did not find it.
+
+On higher-dimensional spheres the same multiplier construction applies, with kernels that are
+functions of an inner product, and the corresponding three-point inequality lives on a
+compact set of fixed dimension whatever the number of tokens. We have not tried it.
+
+\section*{Use of AI}
+
+Claude (Anthropic, model Claude Fable 5.2) generated the Lean definitions, statements and
+proofs, as recorded in the original disclosure. ChatGPT assisted with the subsequent editorial
+review, source checks and analysis of verification limits. The original repository reports
+kernel checks; this review audited the source but did not replay the Lean kernel. The author
+is responsible for reviewing the manuscript and confirming the complete provenance of the
+original validation scripts and draft before submission.
+
+\section*{Code availability}
+
+The Lean sources, the audit file, the frozen certificates, the two interval verifiers, the
+claim register with its log, the validation scripts with their outputs, and the source of
+this paper are provided in the accompanying research package under the Apache~2.0 licence.
+The public repository is \url{https://github.com/adriandunkley/Attention-Sync-Threshold-Lean}.
+
+\section*{Acknowledgements}
+
+This work depends on Lean~4 and Mathlib, and on NumPy, SciPy, SymPy, mpmath and Matplotlib
+for the computations.
+
+\begin{thebibliography}{99}
+
+\bibitem{CRMB} C.~Criscitiello, Q.~Rebjock, A.~D.~McRae and N.~Boumal, Synchronization on
+circles and spheres with nonlinear interactions, arXiv:2405.18273 (2024).
+
+\bibitem{GLPR1} B.~Geshkovski, C.~Letrouit, Y.~Polyanskiy and P.~Rigollet, The emergence of
+clusters in self-attention dynamics, \emph{Advances in Neural Information Processing Systems}
+36 (2023); arXiv:2305.05465.
+
+\bibitem{GLPR2} B.~Geshkovski, C.~Letrouit, Y.~Polyanskiy and P.~Rigollet, A mathematical
+perspective on transformers, \emph{Bull.\ Amer.\ Math.\ Soc.}\ 62 (2025) 427--479.
+
+\bibitem{Kur} Y.~Kuramoto, Self-entrainment of a population of coupled non-linear oscillators,
+in \emph{International Symposium on Mathematical Problems in Theoretical Physics}, Lecture
+Notes in Physics 39, Springer (1975) 420--422.
+
+\bibitem{Las} J.~B.~Lasserre, Global optimization with polynomials and the problem of moments,
+\emph{SIAM J.\ Optim.}\ 11 (2001) 796--817.
+
+\bibitem{Lean} L.~de~Moura and S.~Ullrich, The Lean~4 theorem prover and programming language,
+in \emph{Automated Deduction, CADE~28}, Lecture Notes in Computer Science 12699, Springer
+(2021) 625--635.
+
+\bibitem{Loj} S.~{\L}ojasiewicz, Une propri\'et\'e topologique des sous-ensembles analytiques
+r\'eels, in \emph{Les \'equations aux d\'eriv\'ees partielles}, Colloques internationaux du
+CNRS 117 (1963) 87--89.
+
+\bibitem{Mathlib} The mathlib Community, The Lean mathematical library, in \emph{Proceedings of
+the 9th ACM SIGPLAN International Conference on Certified Programs and Proofs} (2020) 367--381.
+
+\bibitem{PRY} Y.~Polyanskiy, P.~Rigollet and A.~Yao, Synchronization of mean-field models on
+the circle, arXiv:2507.22857 (2025).
+
+\bibitem{Rig} P.~Rigollet, The mean-field dynamics of transformers, arXiv:2512.01868 (2025).
+
+\bibitem{Shub} M.~Shub, \emph{Global Stability of Dynamical Systems}, Springer (1987).
+
+\bibitem{Tay} R.~Taylor, There is no non-zero stable fixed point for dense networks in the
+homogeneous Kuramoto model, \emph{J.\ Phys.\ A} 45 (2012) 055102.
+
+\bibitem{Tucker} W.~Tucker, \emph{Validated Numerics: A Short Introduction to Rigorous
+Computations}, Princeton University Press (2011).
+
+\end{thebibliography}
+
+\end{document}

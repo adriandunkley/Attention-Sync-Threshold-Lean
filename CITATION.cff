@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "Three-point certificates for self-attention dynamics on the circle: a Lean 4 formalization and computational study"
+type: software
+authors:
+  - family-names: Dunkley
+    given-names: Adrian
+    orcid: "https://orcid.org/0009-0007-6108-8068"
+    affiliation: "Climate Studies Group Mona, Department of Physics, The University of the West Indies, Mona, Jamaica"
+license: Apache-2.0
+version: 0.1.0
+date-released: "2026-12-06"
+keywords:
+  - self-attention dynamics
+  - synchronization
+  - Kuramoto model
+  - interval arithmetic
+  - computer-assisted proof
+  - Lean 4
+  - Mathlib
+  - formal verification
+repository-code: "https://github.com/adriandunkley/Attention-Sync-Threshold-Lean"

@@ -1,0 +1,49 @@
+{
+ "checks": {
+  "f' is the derivative of f": true,
+  "f'' as used by the verifier": true,
+  "f''' as used by the verifier": true,
+  "G' and G'' as used by the verifier": true,
+  "f'/f = cot - beta sin": true,
+  "d f/d beta = cos f and d G/d beta as used": true,
+  "sum of cotangents = (e2 - P^2)/(2P)": true,
+  "sum of sines = 4P/(e2 - 1)": true,
+  "3(P^2-e)(e-1) - 16P^2 = (P^2-3e)(3e-19) + 6e(e-9)": true,
+  "equality at the equilateral triangle": true,
+  "gap formula = sum over the six orderings": true,
+  "reflection S(a, b) = S(-a, a + b)": true,
+  "cyclic symmetry S(a, b) = S(b, 2pi - a - b)": true,
+  "vertex Hessian = exp(beta)(1 + K'(0)) [[4,2],[2,4]]": true,
+  "(sin p - sin q)^2 + (cos p - cos q)^2 = 2(1 - cos(p - q))": true,
+  "f'(2pi/3) = -exp(-beta/2)(1/2 + 3beta/4)": true,
+  "S(T) + 3 S(E) = -(81/4) exp(-beta/2)(beta + 2/3) for every K": true,
+  "K0(2pi/3) = 0 and K0'(2pi/3) = 5": true,
+  "threshold: S(T) = 0": true,
+  "threshold: grad S(T) = 0": true,
+  "threshold: S(E) = 0": true,
+  "threshold: grad S(E) = 0": true,
+  "dS/dbeta at T = -(27/4) e^(1/3)": true,
+  "dS/dbeta at E = -(9/2) e^(1/3)": true,
+  "threshold: Hessian at T negative definite": true,
+  "threshold: Hessian at E negative definite": true,
+  "threshold: Hessian at V negative definite": true
+ },
+ "passed": 27,
+ "total": 27,
+ "values": {
+  "hessian_eigs_T": [
+   -16.747349101033073,
+   -5.582449700344358
+  ],
+  "hessian_eigs_E": [
+   -48.701996161596504,
+   -2.706010944813582
+  ],
+  "hessian_eigs_V": [
+   -1.540251357097776,
+   -0.513417119032592
+  ],
+  "dSdbeta_T": -9.420383869331104,
+  "dSdbeta_E": -6.2802559128874025
+ }
+}

@@ -1,0 +1,17 @@
+{
+ "hand_typed": [],
+ "twin_caught": true,
+ "whitelist": {
+  "0.16": "range proved by Polyanskiy, Rigollet and Yao",
+  "0.25": "their numerical remark",
+  "0.66": "test input fixed in the register",
+  "0.70": "test input fixed in the register",
+  "0.69": "test input fixed in the register",
+  "0.05": "test input fixed in the register",
+  "0.5": "test input fixed in the register",
+  "0.55": "test input of a broken twin",
+  "5.2": "name of the model",
+  "2.0": "name of the licence"
+ },
+ "passed": true
+}

@@ -1,0 +1,11 @@
+{
+  "rational_ranges_contiguous": true,
+  "range": [
+    "-2/3",
+    "4"
+  ],
+  "endpoint_excluded": true,
+  "K0_sine_relation": "0",
+  "K0_derivative_at_2pi_over_3": "5",
+  "scope": "Parameter arithmetic only; not spatial domain coverage or transcendental enclosures."
+}

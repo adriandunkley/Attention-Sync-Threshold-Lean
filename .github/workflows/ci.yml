@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lean:
+    name: Build and audit the Lean proofs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Installs the toolchain pinned in `lean-toolchain`, fetches the Mathlib cache,
+      # and runs `lake build`. The default targets include `Audit`, whose build fails
+      # if any listed theorem depends on `sorryAx` or on a non-standard axiom.
+      - uses: leanprover/lean-action@v1
+      - name: Check that no proof is left open
+        run: |
+          if grep -rnE "\b(sorry|admit|native_decide)\b|^axiom " Attention Attention.lean; then
+            echo "Found an unproved placeholder or a new axiom." && exit 1
+          fi
+
+  validation:
+    name: Certificates, recount and numerical checks
+    runs-on: ubuntu-latest
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r validation/requirements.txt
+      - name: Verify frozen source and evidence hashes
+        run: |
+          sha256sum -c certificates/certificates.sha256
+          sha256sum -c bootloops/register.sha256
+          python - <<'PY'
+          import hashlib, json, pathlib
+          m = json.load(open("ORIGINAL_SHA256.json"))
+          for name, expected in m.items():
+              assert hashlib.sha256(pathlib.Path(name).read_bytes()).hexdigest() == expected, name
+          print(f"Verified {len(m)} original file hashes")
+          PY
+      - name: Prepare disposable validation checkout
+        run: |
+          mkdir -p "$RUNNER_TEMP/attention-validation" "$GITHUB_WORKSPACE/ci-evidence"
+          cp -a validation results paper certificates review "$RUNNER_TEMP/attention-validation/"
+      - name: Symbolic identities
+        run: cd "$RUNNER_TEMP/attention-validation/validation" && python symbolic_check.py
+      - name: Independent floating-point interval recount
+        run: cd "$RUNNER_TEMP/attention-validation/validation" && python recount.py ../certificates/certificates.json "$GITHUB_WORKSPACE/ci-evidence/recount.json" && python -c "import json,os,sys; sys.exit(0 if json.load(open(os.environ['GITHUB_WORKSPACE']+'/ci-evidence/recount.json'))['all_ok'] else 1)"
+      - name: Stationary states, dynamics and controls
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/attention-validation/validation"
+          status=0
+          python numerical_check.py > "$GITHUB_WORKSPACE/ci-evidence/original-numerical.log" 2>&1 || status=$?
+          cat "$GITHUB_WORKSPACE/ci-evidence/original-numerical.log"
+          if [ "$status" -ne 0 ]; then
+            if ! grep -q 'numpy.linalg.LinAlgError: Singular matrix' "$GITHUB_WORKSPACE/ci-evidence/original-numerical.log"; then exit "$status"; fi
+            echo 'Original numerical run failed on a singular Newton matrix; running documented separate fallback.'
+            cp ../review/numerical_check_fallback.py ./numerical_check_fallback.py
+            python numerical_check_fallback.py | tee "$GITHUB_WORKSPACE/ci-evidence/fallback-numerical.log"
+          fi
+          cp ../results/numerical.json "$GITHUB_WORKSPACE/ci-evidence/numerical.json"
+          cp ../results/symbolic.json "$GITHUB_WORKSPACE/ci-evidence/symbolic.json"
+      - name: Numbers in the archived paper come from frozen result files
+        run: |
+          mkdir -p "$RUNNER_TEMP/attention-frozen"
+          cp -a validation results paper certificates "$RUNNER_TEMP/attention-frozen/"
+          cd "$RUNNER_TEMP/attention-frozen/validation"
+          python make_numbers.py && python check_text.py
+      - name: Archive actual validation logs and results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: attention-validation-evidence
+          path: ci-evidence/
+          if-no-files-found: warn

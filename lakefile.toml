@@ -1,0 +1,18 @@
+name = "attention"
+version = "1.0.0"
+defaultTargets = ["Attention", "Audit"]
+
+[leanOptions]
+relaxedAutoImplicit = false
+weak.linter.mathlibStandardSet = true
+
+[[require]]
+name = "mathlib"
+scope = "leanprover-community"
+rev = "v4.37.0-rc2"
+
+[[lean_lib]]
+name = "Attention"
+
+[[lean_lib]]
+name = "Audit"

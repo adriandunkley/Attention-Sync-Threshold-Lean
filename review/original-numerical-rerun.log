@@ -1,0 +1,17 @@
+{'beta': -0.66, 'states': 175, 'max_T1_over_n2': -0.00695484064231865, 'max_lam_min_over_n': -0.006954840642327505, 'eps': 0.013909681284637496, 'min_slack': -9.868649107779169e-17}
+{'beta': -0.6, 'states': 161, 'max_T1_over_n2': -0.06749294037880021, 'max_lam_min_over_n': -0.06749294037880073, 'eps': 0.06749294037880076, 'min_slack': 0.03374647018939983}
+{'beta': -0.5, 'states': 148, 'max_T1_over_n2': -0.16050317708596776, 'max_lam_min_over_n': -0.16050317708596798, 'eps': 0.12355777863507944, 'min_slack': 0.09872428776842804}
+{'beta': -0.4, 'states': 146, 'max_T1_over_n2': -0.24428055163203397, 'max_lam_min_over_n': -0.2442805516320342, 'eps': 0.15878235856082215, 'min_slack': 0.16488937235162288}
+{'beta': -0.25, 'states': 137, 'max_T1_over_n2': -0.354108891583383, 'max_lam_min_over_n': -0.35410889158338343, 'eps': 0.3290912413414562, 'min_slack': 0.18956327091265493}
+Traceback (most recent call last):
+  File "/tmp/attention-rerun/validation/numerical_check.py", line 69, in <module>
+    for xs in stationary_states(n, beta, 400):
+              ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/tmp/attention-rerun/validation/numerical_check.py", line 40, in stationary_states
+    step = np.linalg.solve(J + ones + 1e-13 * eye, -F[:, :, None])[:, :, 0]
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/pyvenv/lib/python3.13/site-packages/numpy/linalg/_linalg.py", line 471, in solve
+    r = gufunc(a, b, signature=signature)
+  File "/opt/pyvenv/lib/python3.13/site-packages/numpy/linalg/_linalg.py", line 163, in _raise_linalgerror_singular
+    raise LinAlgError("Singular matrix")
+numpy.linalg.LinAlgError: Singular matrix

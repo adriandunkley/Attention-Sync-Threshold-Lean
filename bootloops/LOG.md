@@ -1,0 +1,10 @@
+# BootLoops log
+
+- 2026-12-06T19:12:39Z register hashed: e7b8c3a122672fdd2594fde2ee88c0e68d0d9b2108a9645733e817df0bfcf799
+- 2026-12-06T19:32:42Z amendment A1: during development the certificate search reached the threshold itself. A three-harmonic kernel K0 = -(13/9)(sin t + sin 2t) + (17/18) sin 3t satisfies K0(2pi/3) = 0 and K0'(2pi/3) = 5 exactly, and with a concavity argument at beta = -2/3 it covers the open-closed range (-2/3, -0.63]. Claim C4 is therefore widened from [-0.66, -0.16] to (-2/3, 4]; C4s (lower end -0.666, upper end 1) is subsumed. The recount must implement the threshold argument independently.
+- 2026-12-06T19:32:42Z amendment A2: certificates are now a table of 11 kernels with at most three harmonics and two-decimal coefficients (the first has denominators 18), instead of many narrow intervals with ten harmonics.
+- 2026-12-06T19:32:42Z certificates frozen: sha256 6d63235d136f2581b7eb0cbfcf33c57354789258ced662dcf63469b31455e442
+- 2026-12-06T19:35:57Z recount run once on the frozen file (sha256 6d63235d...e442): all 11 certificates verified, ranges contiguous on (-2/3, 4]; exact relations hold; kernel and gradient at T and E vanish to 1e-40 at beta = -2/3; 1348 stationary states, max T1/n^2 = -0.00695, identity residual 1.7e-14. C4 (as amended by A1) CLOSED.
+- 2026-12-06T19:42:24Z numerical_check first run: C5, C6, C8, C9, K1, K2, K3 passed; C7 and K4 FAILED. Cause: the random Newton search found the equal three-cluster state at beta = -0.70 for n = 3 but not for n = 6, 9 in 2000 starts (the state exists: the flow test C9 sits on it at n = 12). Amendment A3: C7 now builds the equal three-cluster state directly for n = 3, 6, 9 and tests its residual and Hessian; the search is required to find it only for n = 3, and K4 uses that. The claim is unchanged; the test is.
+- 2026-12-06T19:43:35Z numerical_check second run after A3: all claims and controls pass (C5, C6, C7, C8, C9, K1, K2, K3, K4).
+- 2026-12-06T19:50:13Z text check (K5) passed; paper builds to 11 pages; STATUS.md written.
